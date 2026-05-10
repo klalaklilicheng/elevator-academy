@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>电梯学院 · Elevator Academy</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif; background: linear-gradient(180deg, #87ceeb 0%, #b8e0f5 60%, #f5e6c8 100%); }
+  body { display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+
+  #stage {
+    position: relative;
+    width: min(100vw, 520px);
+    height: 100vh;
+    max-height: 920px;
+  }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    z-index: 50;
+    pointer-events: none;
+  }
+  #score {
+    background: rgba(255,255,255,0.9);
+    border-radius: 999px;
+    padding: 6px 18px;
+    font-size: 22px; font-weight: 800;
+    color: #ff8c42;
+    display: flex; align-items: center; gap: 6px;
+  }
+  #replay {
+    background: rgba(255,255,255,0.9);
+    border: none;
+    border-radius: 999px;
+    width: 44px; height: 44px;
+    font-size: 22px;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  #task {
+    position: absolute;
+    top: 64px; left: 50%; transform: translateX(-50%);
+    background: white;
+    padding: 12px 22px;
+    border-radius: 24px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+    z-index: 40;
+    display: flex; align-items: center; gap: 12px;
+    min-width: 220px;
+    justify-content: center;
+  }
+  #task.pop { animation: pop 0.4s ease-out; }
+  @keyframes pop { 0% { transform: translateX(-50%) scale(0.5); } 100% { transform: translateX(-50%) scale(1); } }
+  #task .animal-mini { font-size: 32px; }
+  #task .arrow { font-size: 22px; color: #aaa; }
+  #task .target {
+    background: #fff4cc;
+    border-radius: 14px;
+    padding: 4px 14px;
+    font-size: 32px;
+    font-weight: 800;
+    color: #ff6b35;
+    display: flex; flex-direction: column; align-items: center; line-height: 1;
+  }
+  #task .target small { font-size: 11px; color: #888; font-weight: 600; margin-top: 3px; letter-spacing: 1px; }
+
+  /* 建筑 */
+  #building {
+    position: absolute;
+    top: 130px; bottom: 240px;
+    left: 6%; right: 6%;
+    display: flex;
+  }
+  #floors {
+    flex: 1;
+    display: flex;
+    flex-direction: column-reverse;
+    border-right: 4px solid #5a4a3a;
+    background: rgba(255,255,255,0.35);
+  }
+  .floor {
+    flex: 1;
+    border-bottom: 2px dashed rgba(90,74,58,0.4);
+    display: flex; align-items: center; justify-content: flex-start;
+    padding-left: 10px;
+    position: relative;
+  }
+  .floor:first-child { border-bottom: 4px solid #5a4a3a; }
+  .floor .floor-label {
+    background: rgba(255,255,255,0.7);
+    padding: 3px 10px;
+    border-radius: 8px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #5a4a3a;
+  }
+  .floor .animal-rider {
+    position: absolute;
+    right: 4px;
+    font-size: 44px;
+    transform: translateX(80px);
+    opacity: 0;
+    transition: transform 0.5s ease, opacity 0.3s;
+  }
+  .floor .animal-rider.show {
+    transform: translateX(0);
+    opacity: 1;
+    animation: wiggle 1.4s ease-in-out infinite;
+  }
+  @keyframes wiggle { 0%,100% { transform: translateX(0) rotate(0); } 50% { transform: translateX(-3px) rotate(-5deg); } }
+
+  /* 电梯井 */
+  #shaft {
+    width: 96px;
+    background: rgba(0,0,0,0.1);
+    position: relative;
+    border-left: 3px dashed rgba(90,74,58,0.3);
+    overflow: hidden;
+  }
+  #cabin {
+    position: absolute;
+    left: 4px; right: 4px;
+    height: calc(100% / var(--floors));
+    background: linear-gradient(135deg, #ffd166, #ffb347);
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 3px #5a4a3a, 0 4px 8px rgba(0,0,0,0.2);
+    bottom: 0;
+    transition: bottom 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #cabin .door {
+    position: absolute;
+    top: 4px; bottom: 4px;
+    width: 50%;
+    background: linear-gradient(180deg, #6b5b4a, #5a4a3a);
+    transition: transform 0.45s ease;
+    z-index: 5;
+    border-radius: 4px;
+  }
+  #cabin .door.left { left: 4px; width: calc(50% - 6px); }
+  #cabin .door.right { right: 4px; width: calc(50% - 6px); }
+  #cabin.open .door.left { transform: translateX(-110%); }
+  #cabin.open .door.right { transform: translateX(110%); }
+  #cabin .passenger { font-size: 42px; z-index: 1; transition: opacity 0.2s; }
+
+  /* 控制面板 */
+  #panel {
+    position: absolute;
+    bottom: 14px; left: 12px; right: 12px;
+    background: rgba(255,255,255,0.95);
+    border-radius: 22px;
+    padding: 14px;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.1);
+    z-index: 30;
+  }
+  #floor-buttons {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .floor-btn {
+    aspect-ratio: 1;
+    border: 3px solid #ccc;
+    border-radius: 50%;
+    background: white;
+    font-size: 26px;
+    font-weight: 800;
+    color: #333;
+    cursor: pointer;
+    transition: transform 0.1s, background 0.2s, border-color 0.2s, box-shadow 0.2s;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    line-height: 1;
+    padding: 0;
+  }
+  .floor-btn small {
+    font-size: 9px;
+    font-weight: 600;
+    color: #888;
+    margin-top: 2px;
+    letter-spacing: 0.5px;
+  }
+  .floor-btn:active { transform: scale(0.92); }
+  .floor-btn.lit { background: #ffe066; border-color: #ff8c42; box-shadow: 0 0 18px #ffe066; color: #ff6b35; }
+  .floor-btn.wrong { animation: shake 0.35s; background: #ffe0e0; border-color: #ef5350; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+  #door-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .door-btn {
+    padding: 14px;
+    border: none;
+    border-radius: 16px;
+    font-size: 18px;
+    font-weight: 800;
+    color: white;
+    cursor: pointer;
+    transition: transform 0.1s, opacity 0.2s;
+    display: flex; flex-direction: column; align-items: center; line-height: 1.2;
+  }
+  .door-btn:active { transform: scale(0.95); }
+  .door-btn.open { background: #4caf50; }
+  .door-btn.close { background: #ef5350; }
+  .door-btn small { font-size: 11px; opacity: 0.9; margin-top: 4px; letter-spacing: 1px; }
+  .door-btn.disabled { opacity: 0.4; pointer-events: none; }
+
+  /* 庆祝 */
+  #celebrate {
+    position: absolute; inset: 0;
+    display: none;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.45);
+    z-index: 100;
+    pointer-events: none;
+  }
+  #celebrate.show { display: flex; animation: fadein 0.3s; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  #celebrate .msg {
+    background: white; border-radius: 30px;
+    padding: 28px 38px;
+    text-align: center;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+    animation: pop 0.5s ease-out;
+  }
+  #celebrate .big { font-size: 80px; }
+  #celebrate .text { font-size: 26px; font-weight: 800; color: #ff8c42; margin-top: 8px; }
+
+  .confetti {
+    position: absolute;
+    width: 10px; height: 14px;
+    pointer-events: none;
+    z-index: 99;
+    border-radius: 2px;
+  }
+
+  /* 开始页 */
+  #intro {
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, #ffd166, #ff8c42);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 200;
+    color: white;
+    text-align: center;
+    padding: 24px;
+  }
+  #intro.hide { display: none; }
+  #intro h1 { font-size: 38px; margin: 0 0 6px; text-shadow: 2px 2px 0 rgba(0,0,0,0.15); }
+  #intro h2 { font-size: 20px; margin: 0 0 30px; opacity: 0.95; font-weight: 500; }
+  #intro .elevator-emoji { font-size: 100px; margin-bottom: 20px; animation: bounce 1.5s infinite; }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-15px); } }
+  #intro button {
+    background: white; color: #ff6b35;
+    border: none;
+    padding: 18px 44px;
+    border-radius: 999px;
+    font-size: 24px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 0 rgba(0,0,0,0.18);
+  }
+  #intro button:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,0.18); }
+  #intro .hint { font-size: 13px; margin-top: 18px; opacity: 0.9; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+
+  <div id="intro">
+    <div class="elevator-emoji">🛗</div>
+    <h1>电梯学院</h1>
+    <h2>Elevator Academy</h2>
+    <button id="start-btn">开始 · Start</button>
+    <div class="hint">建议戴上耳机 · 或打开外放</div>
+  </div>
+
+  <div id="hud">
+    <div id="score">⭐ <span id="stars">0</span></div>
+    <button id="replay" title="再听一次">🔊</button>
+  </div>
+
+  <div id="task">
+    <span class="animal-mini">🐰</span>
+    <span class="arrow">→</span>
+    <span class="target"><span id="target-num">3</span><small id="target-en">THREE</small></span>
+  </div>
+
+  <div id="building">
+    <div id="floors"></div>
+    <div id="shaft">
+      <div id="cabin">
+        <div class="door left"></div>
+        <div class="door right"></div>
+        <div class="passenger"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div id="floor-buttons"></div>
+    <div id="door-buttons">
+      <button class="door-btn open" data-action="open">开门<small>OPEN</small></button>
+      <button class="door-btn close" data-action="close">关门<small>CLOSE</small></button>
+    </div>
+  </div>
+
+  <div id="celebrate">
+    <div class="msg">
+      <div class="big">🎉</div>
+      <div class="text" id="celebrate-text">太棒了！</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+/* =============== 配置 =============== */
+const FLOORS = 5;
+const NUM_EN = ['', 'one', 'two', 'three', 'four', 'five'];
+const ANIMALS = ['🐰', '🐻', '🐼', '🦁', '🐵', '🦊', '🐯', '🐸', '🐶', '🐱'];
+const PRAISE = [
+  ['太棒了', 'Great job'],
+  ['送到啦', 'Well done'],
+  ['完美', 'Perfect'],
+  ['你真厉害', 'Amazing'],
+];
+
+/* =============== DOM =============== */
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+document.documentElement.style.setProperty('--floors', FLOORS);
+
+const cabin = $('#cabin');
+const passengerEl = cabin.querySelector('.passenger');
+const taskEl = $('#task');
+const taskAnimalEl = taskEl.querySelector('.animal-mini');
+const targetNumEl = $('#target-num');
+const targetEnEl = $('#target-en');
+const starsEl = $('#stars');
+const celebrateEl = $('#celebrate');
+const celebrateText = $('#celebrate-text');
+const openBtn = document.querySelector('.door-btn.open');
+const closeBtn = document.querySelector('.door-btn.close');
+
+/* =============== 状态 =============== */
+const state = {
+  currentFloor: 1,
+  doorOpen: false,
+  isBusy: false,        // 总锁：动画/语音进行中禁用按钮
+  phase: 'pickup',      // pickup → dropoff
+  task: null,           // { animal, pickup, drop }
+  stars: 0,
+};
+
+/* =============== 楼层 & 按钮 DOM =============== */
+const floorsEl = $('#floors');
+for (let f = 1; f <= FLOORS; f++) {
+  const div = document.createElement('div');
+  div.className = 'floor';
+  div.dataset.floor = f;
+  div.innerHTML = `<span class="floor-label">${f}F</span>`;
+  floorsEl.appendChild(div);
+}
+
+const fbWrap = $('#floor-buttons');
+const floorBtns = [];
+for (let f = 1; f <= FLOORS; f++) {
+  const b = document.createElement('button');
+  b.className = 'floor-btn';
+  b.dataset.floor = f;
+  b.innerHTML = `${f}<small>${NUM_EN[f].toUpperCase()}</small>`;
+  b.addEventListener('click', () => onFloorBtn(f, b));
+  fbWrap.appendChild(b);
+  floorBtns.push(b);
+}
+
+openBtn.addEventListener('click', () => onOpenBtn());
+closeBtn.addEventListener('click', () => onCloseBtn());
+$('#replay').addEventListener('click', () => repeatHint());
+
+/* =============== 语音队列（不互相打断） =============== */
+const synth = window.speechSynthesis;
+let zhVoice = null, enVoice = null;
+
+function pickVoices() {
+  if (!synth) return;
+  const vs = synth.getVoices();
+  zhVoice = vs.find(v => /zh|cmn/i.test(v.lang)) || null;
+  enVoice = vs.find(v => /en[-_]?(US|GB)/i.test(v.lang)) || vs.find(v => v.lang && v.lang.startsWith('en')) || null;
+}
+if (synth) {
+  pickVoices();
+  synth.onvoiceschanged = pickVoices;
+}
+
+const speechQueue = [];
+let speaking = false;
+
+function enqueueSpeak(text, lang) {
+  speechQueue.push({ text, lang });
+  pumpSpeech();
+}
+
+function pumpSpeech() {
+  if (speaking || speechQueue.length === 0 || !synth) return;
+  const { text, lang } = speechQueue.shift();
+  speaking = true;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    u.rate = lang.startsWith('zh') ? 1.0 : 0.85;
+    u.pitch = 1.1;
+    if (lang.startsWith('zh') && zhVoice) u.voice = zhVoice;
+    if (lang.startsWith('en') && enVoice) u.voice = enVoice;
+    u.onend = u.onerror = () => { speaking = false; setTimeout(pumpSpeech, 80); };
+    synth.speak(u);
+  } catch (e) {
+    speaking = false;
+    setTimeout(pumpSpeech, 50);
+  }
+}
+
+function clearSpeech() {
+  speechQueue.length = 0;
+  if (synth) try { synth.cancel(); } catch (e) {}
+  speaking = false;
+}
+
+function say(zh, en) {
+  if (zh) enqueueSpeak(zh, 'zh-CN');
+  if (en) enqueueSpeak(en, 'en-US');
+}
+
+/* =============== 音效 =============== */
+let audioCtx = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function tone(freq, dur = 0.12, type = 'sine', gain = 0.18) {
+  if (!audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.value = gain;
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+function ding()  { tone(880, 0.16); setTimeout(() => tone(660, 0.18), 130); }
+function buzz()  { tone(180, 0.25, 'sawtooth', 0.12); }
+function blip()  { tone(660, 0.08); }
+
+/* =============== 电梯位置 =============== */
+function placeCabin(floor, animate = true) {
+  // shaft 高度 / FLOORS = 一层。bottom = (floor-1) * 一层
+  cabin.style.transition = animate ? '' : 'none';
+  cabin.style.bottom = ((floor - 1) / FLOORS * 100) + '%';
+  if (!animate) {
+    // 强制 reflow 再恢复 transition
+    void cabin.offsetHeight;
+    cabin.style.transition = '';
+  }
+}
+
+/* =============== 出题 =============== */
+function newRound() {
+  state.isBusy = false;
+  state.phase = 'pickup';
+  state.doorOpen = false;
+  cabin.classList.remove('open');
+  passengerEl.textContent = '';
+  floorBtns.forEach(b => b.classList.remove('lit', 'wrong'));
+
+  let pickup, drop;
+  do {
+    pickup = 1 + Math.floor(Math.random() * FLOORS);
+    drop   = 1 + Math.floor(Math.random() * FLOORS);
+  } while (pickup === drop || pickup === state.currentFloor);
+
+  const animal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
+  state.task = { animal, pickup, drop };
+
+  // 清掉旧动物，把新动物放到 pickup 楼层
+  $$('.floor .animal-rider').forEach(n => n.remove());
+  const pickupFloor = $(`.floor[data-floor="${pickup}"]`);
+  const rider = document.createElement('div');
+  rider.className = 'animal-rider';
+  rider.textContent = animal;
+  pickupFloor.appendChild(rider);
+  setTimeout(() => rider.classList.add('show'), 60);
+
+  // 任务气泡
+  taskAnimalEl.textContent = animal;
+  setTarget(pickup);
+  taskEl.classList.remove('pop');
+  void taskEl.offsetWidth;
+  taskEl.classList.add('pop');
+
+  // 提示
+  setTimeout(() => say(`小动物在 ${pickup} 楼，去接它`, `Go to floor ${NUM_EN[pickup]}`), 350);
+}
+
+function setTarget(num) {
+  targetNumEl.textContent = num;
+  targetEnEl.textContent = NUM_EN[num].toUpperCase();
+}
+
+function repeatHint() {
+  ensureAudio();
+  blip();
+  if (!state.task) return;
+  if (state.phase === 'pickup') {
+    say(`去 ${state.task.pickup} 楼接小动物`, `Go to floor ${NUM_EN[state.task.pickup]}`);
+  } else {
+    if (state.doorOpen) say('先关门', 'Close the door first');
+    else if (state.currentFloor !== state.task.drop) say(`送它去 ${state.task.drop} 楼`, `Take it to floor ${NUM_EN[state.task.drop]}`);
+    else say('到了，按开门', 'Arrived. Press OPEN');
+  }
+}
+
+/* =============== 楼层按钮 =============== */
+function onFloorBtn(floor, btn) {
+  ensureAudio();
+  if (state.isBusy) return;
+
+  // 念出按下的数字（不打断）
+  blip();
+  say(String(floor), NUM_EN[floor]);
+
+  if (state.doorOpen) {
+    // 提示先关门
+    btn.classList.add('wrong');
+    setTimeout(() => btn.classList.remove('wrong'), 350);
+    say('先关门', 'Close the door first');
+    return;
+  }
+
+  const target = state.phase === 'pickup' ? state.task.pickup : state.task.drop;
+
+  if (floor !== target) {
+    btn.classList.add('wrong');
+    buzz();
+    setTimeout(() => btn.classList.remove('wrong'), 350);
+    setTimeout(() => say('再试一次', 'Try again'), 400);
+    return;
+  }
+
+  // 正确：移动
+  floorBtns.forEach(b => b.classList.remove('lit'));
+  btn.classList.add('lit');
+  moveTo(floor);
+}
+
+function moveTo(floor) {
+  if (floor === state.currentFloor) {
+    afterArrive();
+    return;
+  }
+  state.isBusy = true;
+  const goingUp = floor > state.currentFloor;
+  say(goingUp ? '上升' : '下降', goingUp ? 'Going up' : 'Going down');
+  placeCabin(floor);
+
+  // 移动音
+  const dist = Math.abs(floor - state.currentFloor);
+  const stepDur = 700 / Math.max(1, dist);
+  let f = state.currentFloor;
+  const step = goingUp ? 1 : -1;
+  const iv = setInterval(() => {
+    f += step;
+    tone(420 + f * 60, 0.06);
+    if (f === floor) clearInterval(iv);
+  }, stepDur);
+
+  setTimeout(() => {
+    state.currentFloor = floor;
+    state.isBusy = false;
+    ding();
+    afterArrive();
+  }, 750);
+}
+
+function afterArrive() {
+  setTimeout(() => say('到了，按开门', 'Arrived. Press OPEN'), 200);
+}
+
+/* =============== 开关门 =============== */
+function onOpenBtn() {
+  ensureAudio();
+  if (state.isBusy) return;
+  if (state.doorOpen) {
+    say('门已经开着', 'Door is already open');
+    return;
+  }
+
+  const target = state.phase === 'pickup' ? state.task.pickup : state.task.drop;
+  if (state.currentFloor !== target) {
+    // 在错误楼层开门：抖一下，提示先去对应楼层
+    openBtn.classList.add('wrong');
+    setTimeout(() => openBtn.classList.remove('wrong'), 350);
+    buzz();
+    say(`先去 ${target} 楼`, `Go to floor ${NUM_EN[target]} first`);
+    return;
+  }
+
+  // 正确开门
+  state.isBusy = true;
+  state.doorOpen = true;
+  cabin.classList.add('open');
+  say('开门', 'Open');
+  blip();
+
+  if (state.phase === 'pickup') {
+    // 上车：等开门动画
+    setTimeout(() => {
+      const rider = $(`.floor[data-floor="${state.currentFloor}"] .animal-rider`);
+      if (rider) {
+        rider.style.transition = 'opacity 0.3s';
+        rider.style.opacity = '0';
+        setTimeout(() => rider.remove(), 300);
+      }
+      passengerEl.textContent = state.task.animal;
+      state.phase = 'dropoff';
+      setTarget(state.task.drop);
+      taskEl.classList.remove('pop');
+      void taskEl.offsetWidth;
+      taskEl.classList.add('pop');
+      state.isBusy = false;
+      setTimeout(() => say(`送它去 ${state.task.drop} 楼`, `Take it to floor ${NUM_EN[state.task.drop]}`), 400);
+    }, 600);
+  } else {
+    // 下车 → 庆祝
+    setTimeout(() => {
+      passengerEl.style.opacity = '0';
+      setTimeout(() => {
+        passengerEl.textContent = '';
+        passengerEl.style.opacity = '1';
+        celebrate();
+      }, 250);
+    }, 500);
+  }
+}
+
+function onCloseBtn() {
+  ensureAudio();
+  if (state.isBusy) return;
+  if (!state.doorOpen) {
+    say('门已经关着', 'Door is already closed');
+    return;
+  }
+  state.doorOpen = false;
+  cabin.classList.remove('open');
+  say('关门', 'Close');
+  blip();
+}
+
+/* =============== 庆祝 =============== */
+function celebrate() {
+  state.isBusy = true;
+  state.stars++;
+  starsEl.textContent = state.stars;
+  const [zh, en] = PRAISE[Math.floor(Math.random() * PRAISE.length)];
+  celebrateText.innerHTML = `${zh}！<br><small style="font-size:18px;color:#888;">${en}!</small>`;
+  celebrateEl.classList.add('show');
+  ding();
+  say(zh, en);
+  spawnConfetti();
+  setTimeout(() => {
+    celebrateEl.classList.remove('show');
+    newRound();
+  }, 2400);
+}
+
+function spawnConfetti() {
+  const colors = ['#ff6b35', '#ffd166', '#06d6a0', '#118ab2', '#ef476f', '#a06cd5'];
+  for (let i = 0; i < 36; i++) {
+    const c = document.createElement('div');
+    c.className = 'confetti';
+    c.style.background = colors[i % colors.length];
+    c.style.left = Math.random() * 100 + '%';
+    c.style.top = '-20px';
+    const dx = (Math.random() - 0.5) * 200;
+    const dur = 1.2 + Math.random() * 0.8;
+    c.animate(
+      [
+        { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
+        { transform: `translate(${dx}px, 110vh) rotate(${720 + Math.random()*360}deg)`, opacity: 0 }
+      ],
+      { duration: dur * 1000, easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)' }
+    );
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), dur * 1000 + 50);
+  }
+}
+
+/* =============== 启动 =============== */
+$('#start-btn').addEventListener('click', () => {
+  $('#intro').classList.add('hide');
+  ensureAudio();
+  // iOS 有时第一句话被吞，先 warm up
+  enqueueSpeak('欢迎来到电梯学院', 'zh-CN');
+  enqueueSpeak('Welcome to Elevator Academy', 'en-US');
+  setTimeout(newRound, 2400);
+});
+
+// 初始位置
+placeCabin(1, false);
+
+// 页面切回时清理卡住的语音
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearSpeech();
+});
+</script>
+</body>
+</html>
